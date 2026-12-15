@@ -40,6 +40,7 @@ type PreloadConfig struct {
 }
 type HijackConfig struct {
 	ProxyPort        int      `yaml:"proxy-port"`
+	HostsMode        bool     `yaml:"hosts-mode"`
 	InterceptedSites []string `yaml:"intercepted-sites"`
 	EnableHttps      bool     `yaml:"enable-https"`
 	EnablePWI        bool     `yaml:"enable-pwi"`

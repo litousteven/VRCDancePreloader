@@ -21,6 +21,12 @@ func createProxyClient(proxyURL string) *http.Client {
 	}
 }
 
+func newDirectClient() *http.Client {
+	return &http.Client{
+		Transport: utils.NewBypassTransport(),
+	}
+}
+
 type ClientEvent string
 
 const (
@@ -41,7 +47,7 @@ func NewProxyProvider(proxyUrl, name string) *ClientProvider {
 	if proxyUrl != "" {
 		c = createProxyClient(proxyUrl)
 	} else {
-		c = &http.Client{}
+		c = newDirectClient()
 	}
 
 	return &ClientProvider{
@@ -55,7 +61,7 @@ func (p *ClientProvider) SetProxy(proxyUrl string) {
 	if proxyUrl != "" {
 		p.client = createProxyClient(proxyUrl)
 	} else {
-		p.client = &http.Client{}
+		p.client = newDirectClient()
 	}
 	p.em.NotifySubscribers(ClientChanged)
 }

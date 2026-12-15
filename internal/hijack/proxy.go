@@ -20,6 +20,8 @@ import (
 var runningServer *http.Server
 var proxy *goproxy.ProxyHttpServer
 
+var serverMu sync.Mutex
+
 var logger = utils.NewLogger("Hijacking")
 
 func orPanic(err error) {
@@ -124,33 +126,53 @@ func handleRequest(req *http.Request, _ *goproxy.ProxyCtx) (*http.Request, *http
 	return req, nil
 }
 
+// Start starts the forward HTTP proxy on 127.0.0.1:port.
 func Start(sites []string, enableHttps bool, port int) error {
-	proxy = goproxy.NewProxyHttpServer()
+	return StartWithMode(sites, enableHttps, port, false)
+}
+
+// StartWithMode starts either the forward HTTP proxy (hostsMode=false) or the
+// hosts-mode interception server on 127.0.0.1:80 and 127.0.0.1:443.
+// It blocks until the server is stopped, matching the previous behavior.
+func StartWithMode(sites []string, enableHttps bool, port int, hostsMode bool) error {
+	ensureCACertFile()
+	if hostsMode {
+		return startHostsMode(sites, enableHttps)
+	}
+
+	serverMu.Lock()
+	stopServersLocked()
+
+	p := goproxy.NewProxyHttpServer()
+	proxy = p
 
 	// for http proxy using CONNECT first
 	for _, site := range sites {
-		proxy.OnRequest(goproxy.ReqHostIs(site + ":80")).HijackConnect(handleConnect)
+		p.OnRequest(goproxy.ReqHostIs(site + ":80")).HijackConnect(handleConnect)
 	}
 
 	// for https proxy
 	if enableHttps {
 		for _, site := range sites {
 			if constants.IsHttpsSite(site) {
-				proxy.OnRequest(goproxy.ReqHostIs(site + ":443")).HandleConnect(goproxy.AlwaysMitm)
-				proxy.OnRequest(goproxy.ReqHostIs(site + ":443")).DoFunc(handleRequest)
+				p.OnRequest(goproxy.ReqHostIs(site + ":443")).HandleConnect(goproxy.AlwaysMitm)
+				p.OnRequest(goproxy.ReqHostIs(site + ":443")).DoFunc(handleRequest)
 			}
 		}
 	}
 
 	// for Windows system proxy which won't start with CONNECT
 	for _, site := range sites {
-		proxy.OnRequest(goproxy.ReqHostIs(site)).DoFunc(handleRequest)
+		p.OnRequest(goproxy.ReqHostIs(site)).DoFunc(handleRequest)
 	}
 
-	runningServer = &http.Server{Addr: "127.0.0.1:" + strconv.Itoa(port), Handler: proxy}
+	runningServer = &http.Server{Addr: "127.0.0.1:" + strconv.Itoa(port), Handler: p}
+	srv := runningServer
+	serverMu.Unlock()
+
 	logger.InfoLn("Starting server on port", port)
 
-	if err := runningServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
@@ -161,13 +183,24 @@ func SelfCheck() {
 }
 
 func Stop() {
-	if runningServer != nil {
-		shutdownCtx, shutdownRelease := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownRelease()
+	serverMu.Lock()
+	defer serverMu.Unlock()
+	stopServersLocked()
+}
 
-		if err := runningServer.Shutdown(shutdownCtx); err != nil {
-			logger.FatalLn("HTTP shutdown error:", err)
-		}
+func stopServersLocked() {
+	if runningServer != nil {
+		srv := runningServer
 		runningServer = nil
+		shutdownCtx, shutdownRelease := context.WithTimeout(context.Background(), 10*time.Second)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			logger.ErrorLn("HTTP shutdown error:", err)
+		}
+		shutdownRelease()
+	}
+	if hostsServer != nil {
+		hs := hostsServer
+		hostsServer = nil
+		hs.Stop()
 	}
 }

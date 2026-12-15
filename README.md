@@ -7,8 +7,9 @@
   * [个性化](#个性化)
     * [配置文件](#配置文件)
     * [程序参数](#程序参数)
-  * [设置代理规则](#设置代理规则)
+    * [设置代理规则](#设置代理规则)
     * [Clash Verge Rev (1.7及以上)](#clash-verge-rev-17及以上)
+    * [Hosts 模式（无需 Clash 规则）](#hosts-模式无需-clash-规则)
     * [使用UU加速器](#使用uu加速器)
   * [VRChat ToS](#vrchat-tos)
   * [TODO](#todo)
@@ -148,6 +149,35 @@ delete: [ ]
 这样你就添加了拦截VRChat和yt-dlp对api.pypy.dance(PyPyDance)和api.udon.dance(WannaDance)域名的所有请求的规则，并交给`vrcDancePreload`节点处理。
 
 记得开Clash Verge的系统代理！
+
+### Hosts 模式（无需 Clash 规则）
+
+如果不想配置 Clash 的进程规则，可以让程序以 hosts 模式运行：程序监听本机 `127.0.0.1` 的 80/443 端口，由**单独的脚本**负责修改和还原 hosts 文件，程序启动、退出都不会改动 hosts。
+
+1. 在 `config.yaml` 中把 `hijack.hosts-mode` 设为 `true`（或启动时加 `--hosts-mode` 参数），并确保 `hijack.intercepted-sites` 包含需要接管的站点（默认已包含 `api.pypy.dance`、`api.udon.dance` 等）。
+2. 以管理员身份运行脚本，把 `intercepted-sites` 中的站点写入 hosts 并指向 `127.0.0.1`：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\hosts-mode.ps1 -Action apply
+   ```
+   也可以直接运行 `scripts\hosts-mode.cmd apply`（不带参数时为 `status`）。脚本会读取程序目录（或当前目录）下的 `config.yaml` 中的 `intercepted-sites`，可用 `-ConfigPath`、`-Hosts` 手动指定；脚本会自行请求管理员权限。写入的内容带有起止标记，重复执行不会累积重复条目；已有解析这些域名的 hosts 行会被注释并在还原时恢复。
+3. 程序会在自身目录生成根证书 `ca.crt`，将其安装到“受信任的根证书颁发机构”，否则需要 HTTPS 劫持的站点（如 DuDuFitDance、BiliBili）会因证书不受信任而失败：
+   ```powershell
+   certutil -user -addstore Root ca.crt
+   ```
+4. 启动 VRCDancePreloader。程序启动后会监听 `127.0.0.1:80` 和 `127.0.0.1:443`；若端口被占用会在设置页/日志中报错。
+5. 需要撤销时运行：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\hosts-mode.ps1 -Action restore
+   ```
+
+注意：
+
+- hosts 修改是全局的，会影响机器上所有访问这些域名的程序，不只是 VRChat/yt-dlp；没有命中视频请求的流量仍会由程序透明转发到真实服务器。
+- hosts 模式下不要再同时开启 Clash 的系统代理/TUN 或把上述域名交给 Clash 规则，否则流量不会到达本程序监听的本机端口；两者的接管方式二选一。
+- 程序自身访问这些域名的请求会绕过 hosts 直接解析真实地址，避免形成回环。
+- 不要与 VRChat-DanceAssistant 等同样修改 hosts 的工具同时使用。
+- 程序退出后 hosts 条目仍然保留（由脚本单独管理）；如果之后不再运行本程序，请执行 `restore`，否则这些域名的访问会失败。
+- 关闭 `enable-https` 时，443 端口上的请求只做原始 TCP 转发，不进行 HTTPS 劫持。
 
 ### 使用UU加速器
 

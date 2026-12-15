@@ -39,6 +39,7 @@ var args struct {
 	// switches
 
 	DisableAsyncDownload bool `arg:"--disable-async-download" default:"false" help:"disable async download"`
+	HostsMode            bool `arg:"--hosts-mode" default:"false" help:"listen on 127.0.0.1:80/443 for hosts-based interception instead of the HTTP proxy"`
 }
 
 func main() {
@@ -64,6 +65,9 @@ func main() {
 
 	// Apply config.yaml
 	config.LoadConfig()
+	if args.HostsMode {
+		config.GetHijackConfig().HostsMode = true
+	}
 	config.GetYoutubeConfig().Init()
 	config.GetKeyConfig().Init()
 	config.GetProxyConfig().Init()

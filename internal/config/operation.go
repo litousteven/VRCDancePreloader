@@ -20,7 +20,7 @@ func (hc *HijackConfig) Init() {
 	runner := input.NewServerRunner(hc.ProxyPort)
 	runner.OnSave = hc.UpdatePort
 	runner.StartServer = func() error {
-		if err := hijack.Start(hc.InterceptedSites, hc.EnableHttps, hc.ProxyPort); err != nil {
+		if err := hijack.StartWithMode(hc.InterceptedSites, hc.EnableHttps, hc.ProxyPort, hc.HostsMode); err != nil {
 			if global_state.IsInGui() {
 				return err
 			}
@@ -47,6 +47,12 @@ func (hc *HijackConfig) Stop() {
 
 func (hc *HijackConfig) UpdatePort(port int) {
 	hc.ProxyPort = port
+	SaveConfig()
+}
+
+func (hc *HijackConfig) UpdateHostsMode(b bool) {
+	hc.HostsMode = b
+	hc.HijackRunner.Run()
 	SaveConfig()
 }
 

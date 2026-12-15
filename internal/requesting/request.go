@@ -35,6 +35,10 @@ func WithYoutubeApiClient(key string) option.ClientOption {
 
 var thumbnailRequestSem = semaphore.NewWeighted(6)
 
+var fallbackClient = &http.Client{
+	Transport: utils.NewBypassTransport(),
+}
+
 func RequestThumbnail(url string) (*http.Response, error) {
 	err := thumbnailRequestSem.Acquire(context.Background(), 1)
 	if err != nil {
@@ -48,7 +52,7 @@ func RequestThumbnail(url string) (*http.Response, error) {
 	if utils.CheckYoutubeThumbnailURL(url) {
 		return clients[YouTubeImage].Get(url)
 	}
-	return http.Get(url)
+	return fallbackClient.Get(url)
 }
 
 func SetupHeader(req *http.Request, referer string) {

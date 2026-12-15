@@ -27,6 +27,15 @@ func createHijackSettingsContent() fyne.CanvasObject {
 
 	wholeContent.Add(hijackConfig.HijackRunner.GetInput(i18n.T("label_hijack_proxy_port")))
 
+	hostsModeCb := widget.NewCheck(i18n.T("label_hijack_hosts_mode"), func(b bool) {
+		if hijackConfig.HostsMode == b {
+			return
+		}
+		hijackConfig.UpdateHostsMode(b)
+	})
+	hostsModeCb.Checked = hijackConfig.HostsMode
+	wholeContent.Add(hostsModeCb)
+
 	enableHttpsCb := widget.NewCheck(i18n.T("label_hijack_enable_https"), func(b bool) {
 		if hijackConfig.EnableHttps == b {
 			return

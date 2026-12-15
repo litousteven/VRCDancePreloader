@@ -52,6 +52,11 @@ func (hc *HijackConfig) UpdatePort(port int) {
 
 func (hc *HijackConfig) UpdateHostsMode(b bool) {
 	hc.HostsMode = b
+	if b {
+		requesting.SetDirectHosts(hc.InterceptedSites)
+	} else {
+		requesting.SetDirectHosts(nil)
+	}
 	hc.HijackRunner.Run()
 	SaveConfig()
 }
@@ -64,6 +69,9 @@ func (hc *HijackConfig) UpdateEnableHttps(b bool) {
 
 func (hc *HijackConfig) UpdateSites(sites []string) {
 	hc.InterceptedSites = sites
+	if hc.HostsMode {
+		requesting.SetDirectHosts(sites)
+	}
 	hc.HijackRunner.Run()
 	SaveConfig()
 }
@@ -85,6 +93,12 @@ func (hc *HijackConfig) UpdateLimitBandwidth(b bool) {
 }
 
 func (pc *ProxyConfig) Init() {
+	if config.Hijack.HostsMode {
+		requesting.SetDirectHosts(config.Hijack.InterceptedSites)
+	} else {
+		requesting.SetDirectHosts(nil)
+	}
+
 	//TODO cancel comment after implemented youtube preloading
 	pc.ProxyControllers = map[string]*ProxyTester{
 		"pypydance-api":     NewProxyTester("pypydance-api", pc.Pypy),

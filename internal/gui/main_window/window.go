@@ -8,6 +8,7 @@ import (
 	"github.com/wzhqwq/VRCDancePreloader/internal/gui/main_window/history"
 	"github.com/wzhqwq/VRCDancePreloader/internal/gui/main_window/playlist"
 	"github.com/wzhqwq/VRCDancePreloader/internal/gui/main_window/settings"
+	"github.com/wzhqwq/VRCDancePreloader/internal/gui/widgets"
 	"github.com/wzhqwq/VRCDancePreloader/internal/i18n"
 )
 
@@ -37,7 +38,7 @@ func MainWindow() fyne.Window {
 			favoritesGui.Activate()
 		}
 	}
-	w.SetContent(tabs)
+	w.SetContent(container.NewBorder(nil, widgets.NewTrafficBar(), nil, nil, tabs))
 	w.SetPadded(false)
 
 	w.Resize(fyne.NewSize(350, 500))

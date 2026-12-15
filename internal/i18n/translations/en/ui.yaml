@@ -62,6 +62,8 @@
   Default: "Server port for proxy hijacking"
 - Key: label_hijack_hosts_mode
   Default: "Hosts mode (listen on 80/443, use with the hosts script)"
+- Key: traffic_status
+  Default: "Traffic {{.Speed}} · Hits {{.Hits}}/{{.Requests}} · Total {{.Total}}"
 - Key: label_hijack_enable_https
   Default: "Enable HTTPS hijacking"
 - Key: label_hijack_limit_bandwidth

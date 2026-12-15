@@ -62,6 +62,8 @@
   Default: "提供代理劫持的服务器端口"
 - Key: label_hijack_hosts_mode
   Default: "Hosts 模式（监听 80/443，配合 hosts 脚本使用）"
+- Key: traffic_status
+  Default: "流量 {{.Speed}} · 命中 {{.Hits}}/{{.Requests}} · 共 {{.Total}}"
 - Key: label_hijack_enable_https
   Default: "启用HTTPS劫持"
 - Key: label_hijack_limit_bandwidth

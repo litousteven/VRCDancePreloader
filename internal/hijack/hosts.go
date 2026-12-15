@@ -288,6 +288,8 @@ func newHostsModeServer(sites []string, enableHttps bool) (*hostsModeServer, err
 		httpLn.Close()
 		return nil, fmt.Errorf("hosts mode: failed to listen on 127.0.0.1:443 (is another program using it?): %w", err)
 	}
+	httpLn = &countingListener{Listener: httpLn}
+	tlsLn = &countingListener{Listener: tlsLn}
 
 	h := &hostsModeServer{
 		sites:       siteSet,
@@ -561,6 +563,7 @@ func (h *hostsHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	req.Host = host
+	RecordTrafficRequest()
 
 	if req.Method == http.MethodGet {
 		if handled, wg := handleVideoRequest(w, req); handled {

@@ -61,6 +61,7 @@ func handleVideoRequest(w http.ResponseWriter, req *http.Request) (bool, *sync.W
 		handleWannaRequest(w, req, wg) ||
 		handleDuDuRequest(w, req, wg) ||
 		handleBiliRequest(w, req, wg) {
+		RecordTrafficHit()
 		return true, wg
 	}
 	return false, nil
@@ -80,6 +81,7 @@ func handleConnect(_ *http.Request, client net.Conn, _ *goproxy.ProxyCtx) {
 	for {
 		req, err := http.ReadRequest(clientBuf.Reader)
 		orPanic(err)
+		RecordTrafficRequest()
 
 		if req.Method == http.MethodGet {
 			rw := NewWriterGivenRespWriter(client)
@@ -105,6 +107,7 @@ func handleConnect(_ *http.Request, client net.Conn, _ *goproxy.ProxyCtx) {
 
 // for common request
 func handleRequest(req *http.Request, _ *goproxy.ProxyCtx) (*http.Request, *http.Response) {
+	RecordTrafficRequest()
 	defer func() {
 		if e := recover(); e != nil {
 			logger.ErrorLn("Error when processing request:", e)
@@ -168,11 +171,17 @@ func StartWithMode(sites []string, enableHttps bool, port int, hostsMode bool) e
 
 	runningServer = &http.Server{Addr: "127.0.0.1:" + strconv.Itoa(port), Handler: p}
 	srv := runningServer
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		runningServer = nil
+		serverMu.Unlock()
+		return err
+	}
 	serverMu.Unlock()
 
 	logger.InfoLn("Starting server on port", port)
 
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := srv.Serve(&countingListener{Listener: ln}); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

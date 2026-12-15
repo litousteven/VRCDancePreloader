@@ -59,8 +59,7 @@ func handleVideoRequest(w http.ResponseWriter, req *http.Request) (bool, *sync.W
 	wg.Add(1)
 	if handlePypyRequest(w, req, wg) ||
 		handleWannaRequest(w, req, wg) ||
-		handleDuDuRequest(w, req, wg) ||
-		handleBiliRequest(w, req, wg) {
+		handleDuDuRequest(w, req, wg) {
 		RecordTrafficHit()
 		return true, wg
 	}

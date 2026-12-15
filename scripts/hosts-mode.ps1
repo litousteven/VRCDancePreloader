@@ -20,16 +20,14 @@ $ErrorActionPreference = 'Stop'
 $StartMarker = '# >>> VRCDancePreloader hosts mode >>>'
 $EndMarker = '# <<< VRCDancePreloader hosts mode <<<'
 $DisabledPrefix = '# [vrcdp-hosts-mode-disabled] '
+$BilibiliHostSuffixes = @('bilibili.com', 'b23.tv', 'xin.moe', 'hdslb.com', 'biliapi.net', 'bilivideo.com', 'bilivideo.cn')
 
 $DefaultSites = @(
     'jd.pypy.moe',
     'api.pypy.dance',
     'api.udon.dance',
     'api.wannadance.online',
-    'api.dudufit.dance',
-    'www.bilibili.com',
-    'b23.tv',
-    'api.xin.moe'
+    'api.dudufit.dance'
 )
 
 function Test-IsAdmin {
@@ -40,6 +38,17 @@ function Test-IsAdmin {
     } catch {
         return $false
     }
+}
+
+function Test-IsBilibiliHost {
+    param([string]$HostName)
+    $hostName = $HostName.Trim().ToLowerInvariant()
+    foreach ($suffix in $BilibiliHostSuffixes) {
+        if ($hostName -eq $suffix -or $hostName.EndsWith('.' + $suffix)) {
+            return $true
+        }
+    }
+    return $false
 }
 
 function Resolve-ConfigPath {
@@ -84,7 +93,12 @@ function Get-InterceptedSites {
         $result = @()
         foreach ($item in $Override) {
             $value = $item.Trim().ToLowerInvariant()
-            if ($value) { $result += $value }
+            if (-not $value) { continue }
+            if (Test-IsBilibiliHost $value) {
+                Write-Warning "Ignoring Bilibili host (not managed by this script): $value"
+                continue
+            }
+            $result += $value
         }
         return @($result | Select-Object -Unique)
     }
@@ -143,6 +157,10 @@ function Get-InterceptedSites {
 
     $valid = @()
     foreach ($site in ($sites | Select-Object -Unique)) {
+        if (Test-IsBilibiliHost $site) {
+            Write-Warning "Ignoring Bilibili host (not managed by this script): $site"
+            continue
+        }
         if ($site -match '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$') {
             $valid += $site
         } else {

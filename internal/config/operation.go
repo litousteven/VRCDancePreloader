@@ -104,7 +104,6 @@ func (pc *ProxyConfig) Init() {
 		"pypydance-api":     NewProxyTester("pypydance-api", pc.Pypy),
 		"wannadance-api":    NewProxyTester("wannadance-api", pc.Wanna),
 		"dudu-fitdance-api": NewProxyTester("dudu-fitdance-api", pc.DuDu),
-		"bilibili-api":      NewProxyTester("bilibili-api", pc.BiliBili),
 		"youtube-video":     NewProxyTester("youtube-video", pc.YoutubeVideo),
 		"youtube-api":       NewProxyTester("youtube-api", pc.YoutubeApi),
 		"youtube-image":     NewProxyTester("youtube-image", pc.YoutubeImage),
@@ -113,7 +112,6 @@ func (pc *ProxyConfig) Init() {
 	requesting.InitClient(requesting.PyPyDance, pc.Pypy)
 	requesting.InitClient(requesting.WannaDance, pc.Wanna)
 	requesting.InitClient(requesting.DuDuFitDance, pc.DuDu)
-	requesting.InitClient(requesting.BiliBiliApi, pc.BiliBili)
 	requesting.InitClient(requesting.YouTubeVideo, pc.YoutubeVideo)
 	requesting.InitClient(requesting.YouTubeImage, pc.YoutubeImage)
 	requesting.InitClient(requesting.YouTubeApi, pc.YoutubeApi)
@@ -122,7 +120,6 @@ func (pc *ProxyConfig) Init() {
 		pc.ProxyControllers["pypydance-api"].Test()
 		pc.ProxyControllers["wannadance-api"].Test()
 		pc.ProxyControllers["dudu-fitdance-api"].Test()
-		pc.ProxyControllers["bilibili-api"].Test()
 	}
 	//if config.Youtube.EnableVideo {
 	//	if !skipTest {
@@ -157,9 +154,6 @@ func (pc *ProxyConfig) Update(item, value string) error {
 	case "dudu-fitdance-api":
 		pc.DuDu = value
 		requesting.UpdateClient(requesting.DuDuFitDance, value)
-	case "bilibili-api":
-		pc.BiliBili = value
-		requesting.UpdateClient(requesting.BiliBiliApi, value)
 	case "youtube-video":
 		pc.YoutubeVideo = value
 		requesting.UpdateClient(requesting.YouTubeVideo, value)
@@ -184,8 +178,6 @@ func (pc *ProxyConfig) Test(item string) (bool, string) {
 		return requesting.TestClient(requesting.WannaDance)
 	case "dudu-fitdance-api":
 		return requesting.TestClient(requesting.DuDuFitDance)
-	case "bilibili-api":
-		return requesting.TestClient(requesting.BiliBiliApi)
 	case "youtube-video":
 		return requesting.TestClient(requesting.YouTubeVideo)
 	case "youtube-api":

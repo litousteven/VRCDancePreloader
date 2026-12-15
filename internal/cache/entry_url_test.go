@@ -19,7 +19,7 @@ func TestPyPyYouTubeFallback(t *testing.T) {
 }
 
 func TestYouTubeFallbackOnlyForPyPy(t *testing.T) {
-	for _, id := range []string{"wanna_1", "dudu_1", "bili_BV17g7XzME13", "yt_dQw4w9WgXcQ"} {
+	for _, id := range []string{"wanna_1", "dudu_1", "yt_dQw4w9WgXcQ"} {
 		entry, ok := NewEntry(id).(*UrlBasedEntry)
 		if !ok {
 			t.Fatalf("expected %s to be a UrlBasedEntry", id)

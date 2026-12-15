@@ -7,12 +7,10 @@ import (
 
 var pypySupportedPlatforms = []string{
 	"PyPyDance",
-	"BiliBili",
 	//"YouTube",
 }
 var wannaSupportedPlatforms = []string{
 	"WannaDance",
-	"BiliBili",
 	//"YouTube",
 }
 

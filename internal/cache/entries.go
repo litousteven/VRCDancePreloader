@@ -7,7 +7,6 @@ import (
 
 	"github.com/wzhqwq/VRCDancePreloader/internal/requesting"
 	"github.com/wzhqwq/VRCDancePreloader/internal/song/raw_song"
-	"github.com/wzhqwq/VRCDancePreloader/internal/third_party_api"
 	"github.com/wzhqwq/VRCDancePreloader/internal/utils"
 )
 
@@ -54,24 +53,6 @@ func NewEntry(id string) Entry {
 			}
 			return &RemoteVideoInfo{
 				FinalUrl: utils.GetDuDuVideoUrl(num),
-			}, nil
-		})
-	}
-	if bvID, ok := utils.CheckIdIsBili(id); ok {
-		return newUrlBasedEntry(id, requesting.GetClient(requesting.BiliBiliApi), func(ctx context.Context) (*RemoteVideoInfo, error) {
-			mTime, err := third_party_api.GetBiliVideoModTime(bvID, ctx)
-			if err != nil {
-				return nil, err
-			}
-
-			url, err := third_party_api.GetBiliVideoUrl(bvID, ctx)
-			if err != nil {
-				return nil, err
-			}
-
-			return &RemoteVideoInfo{
-				FinalUrl:     url,
-				LastModified: mTime,
 			}, nil
 		})
 	}

@@ -51,9 +51,7 @@ hijack:
     - jd.pypy.moe
     - api.udon.dance
     - api.wannadance.online
-    - www.bilibili.com
-    - b23.tv
-    - api.xin.moe
+    - api.dudufit.dance
   # 是否启用HTTPS劫持，如果启用，需要将软件目录下的证书配置为“受信任的根证书颁发机构”
   enable-https: true
 # 本程序无视系统代理和环境变量，
@@ -160,7 +158,7 @@ delete: [ ]
    powershell -ExecutionPolicy Bypass -File scripts\hosts-mode.ps1 -Action apply
    ```
    也可以直接运行 `scripts\hosts-mode.cmd apply`（不带参数时为 `status`）。脚本会读取程序目录（或当前目录）下的 `config.yaml` 中的 `intercepted-sites`，可用 `-ConfigPath`、`-Hosts` 手动指定；脚本会自行请求管理员权限。写入的内容带有起止标记，重复执行不会累积重复条目；已有解析这些域名的 hosts 行会被注释并在还原时恢复。
-3. 程序会在自身目录生成根证书 `ca.crt`，将其安装到“受信任的根证书颁发机构”，否则需要 HTTPS 劫持的站点（如 DuDuFitDance、BiliBili）会因证书不受信任而失败：
+3. 程序会在自身目录生成根证书 `ca.crt`，将其安装到“受信任的根证书颁发机构”，否则需要 HTTPS 劫持的站点（如 DuDuFitDance）会因证书不受信任而失败：
    ```powershell
    certutil -user -addstore Root ca.crt
    ```
@@ -176,6 +174,7 @@ delete: [ ]
 - hosts 模式下不要再同时开启 Clash 的系统代理/TUN 或把上述域名交给 Clash 规则，否则流量不会到达本程序监听的本机端口；两者的接管方式二选一。
 - 程序自身访问这些域名的请求会绕过 hosts、也不经过这里配置的代理，直接解析真实地址，避免与 Clash 等代理的 `use-hosts` 形成回环。
 - 不要与 VRChat-DanceAssistant 等同样修改 hosts 的工具同时使用。
+- 脚本不会接管 Bilibili 相关域名（`bilibili.com`、`b23.tv`、`xin.moe`、`hdslb.com` 等），即使旧配置里仍列有这些站点也会被忽略。
 - 程序退出后 hosts 条目仍然保留（由脚本单独管理）；如果之后不再运行本程序，请执行 `restore`，否则这些域名的访问会失败。
 - 关闭 `enable-https` 时，443 端口上的请求只做原始 TCP 转发，不进行 HTTPS 劫持。
 
@@ -196,7 +195,6 @@ delete: [ ]
 - [ ] 稳定性优化，减少死锁
 - [ ] 支持更多舞蹈房
 - [ ] YouTube视频预加载（需要和yt-dlp完美配合，还没想好怎么做）
-- [x] b站视频预加载（准备走[bilibili-real-url](https://github.com/gizmo-ds/bilibili-real-url)）
 - [ ] <del>整合一下VRCX的API，实现PyPyDance的收藏同步</del>
 - [ ] 完善H5直播功能
 - [ ] 完善针对服务器限流和慢速下载时的降级策略

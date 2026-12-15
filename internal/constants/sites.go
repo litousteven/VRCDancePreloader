@@ -18,11 +18,6 @@ var wannaSites = []string{
 var duduSites = []string{
 	"api.dudufit.dance",
 }
-var biliSites = []string{
-	"www.bilibili.com",
-	"b23.tv",
-	"api.xin.moe",
-}
 var allSites = []string{
 	// PyPyDance
 	"jd.pypy.moe",
@@ -32,10 +27,6 @@ var allSites = []string{
 	"api.wannadance.online",
 	// DuDuFitDance
 	"api.dudufit.dance",
-	// BiliBili
-	"www.bilibili.com",
-	"b23.tv",
-	"api.xin.moe",
 }
 
 var httpsSites = []string{
@@ -45,11 +36,6 @@ var httpsSites = []string{
 
 	// DuDuFitDance
 	"api.dudufit.dance",
-
-	// BiliBili
-	"www.bilibili.com",
-	"b23.tv",
-	"api.xin.moe",
 }
 
 func IsPyPySite(host string) bool {
@@ -63,9 +49,6 @@ func IsWannaSite(host string) bool {
 func IsDuDuSite(host string) bool {
 	return lo.IndexOf(duduSites, host) >= 0
 }
-func IsBiliSite(host string) bool {
-	return lo.IndexOf(biliSites, host) >= 0
-}
 func IsHttpsSite(host string) bool {
 	return lo.IndexOf(httpsSites, host) >= 0
 }
@@ -78,9 +61,6 @@ func AllWannaSites() []string {
 }
 func AllDuDuSites() []string {
 	return duduSites
-}
-func AllBiliSites() []string {
-	return biliSites
 }
 
 func CopyAllSites() []string {

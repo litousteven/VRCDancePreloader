@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/wzhqwq/VRCDancePreloader/internal/constants"
@@ -20,8 +21,6 @@ type ProxyConfig struct {
 	Pypy  string `yaml:"pypydance-api"`
 	Wanna string `yaml:"wannadance-api"`
 	DuDu  string `yaml:"dudu-fitdance-api"`
-
-	BiliBili string `yaml:"bilibili-api"`
 
 	YoutubeVideo string `yaml:"youtube-video"`
 	YoutubeApi   string `yaml:"youtube-api"`
@@ -99,8 +98,6 @@ func FillDefaultSetting() {
 		Wanna: "",
 		DuDu:  "",
 
-		BiliBili: "",
-
 		YoutubeVideo: "",
 		YoutubeApi:   "",
 		YoutubeImage: "",
@@ -122,7 +119,6 @@ func FillDefaultSetting() {
 			"PyPyDance",
 			"WannaDance",
 			"DuDuFitDance",
-			"BiliBili",
 			//"YouTube",
 		},
 		MaxPreload: 2,
@@ -176,6 +172,7 @@ func LoadConfig() {
 		// TODO show features
 	}
 
+	sanitizeRemovedOptions()
 	checkInterceptionConflict()
 	checkPreloadConflict()
 
@@ -197,6 +194,44 @@ func SaveConfig() {
 	if err != nil {
 		logger.FatalLnf("Failed to save config.yaml: %s", err)
 	}
+}
+
+// sanitizeRemovedOptions drops settings left over from removed platforms so
+// old config.yaml files migrate cleanly.
+func sanitizeRemovedOptions() {
+	if len(config.Hijack.InterceptedSites) > 0 {
+		filtered := config.Hijack.InterceptedSites[:0]
+		for _, site := range config.Hijack.InterceptedSites {
+			if isRemovedBilibiliSite(site) {
+				continue
+			}
+			filtered = append(filtered, site)
+		}
+		config.Hijack.InterceptedSites = filtered
+	}
+	config.Preload.EnabledPlatforms = removeOption(config.Preload.EnabledPlatforms, "BiliBili")
+	config.Preload.EnabledRooms = removeOption(config.Preload.EnabledRooms, "BiliBili")
+}
+
+func isRemovedBilibiliSite(site string) bool {
+	host := strings.ToLower(strings.TrimSpace(site))
+	for _, suffix := range []string{"bilibili.com", "b23.tv", "xin.moe"} {
+		if host == suffix || strings.HasSuffix(host, "."+suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func removeOption(options []string, target string) []string {
+	filtered := options[:0]
+	for _, option := range options {
+		if option == target {
+			continue
+		}
+		filtered = append(filtered, option)
+	}
+	return filtered
 }
 
 func GetHijackConfig() *HijackConfig {

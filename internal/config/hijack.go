@@ -19,7 +19,6 @@ type MultiSelectSites struct {
 	PyPySelected  []string
 	WannaSelected []string
 	DuDuSelected  []string
-	BiliSelected  []string
 }
 
 func NewMultiSelectSites(selected []string) *MultiSelectSites {
@@ -32,15 +31,10 @@ func NewMultiSelectSites(selected []string) *MultiSelectSites {
 	duduSelected := lo.Filter(selected, func(site string, _ int) bool {
 		return constants.IsDuDuSite(site)
 	})
-	biliSelected := lo.Filter(selected, func(site string, _ int) bool {
-		return constants.IsBiliSite(site)
-	})
-
 	m := &MultiSelectSites{
 		PyPySelected:  pypySelected,
 		WannaSelected: wannaSelected,
 		DuDuSelected:  duduSelected,
-		BiliSelected:  biliSelected,
 	}
 	m.ExtendBaseWidget(m)
 	return m
@@ -65,12 +59,6 @@ func (m *MultiSelectSites) CreateRenderer() fyne.WidgetRenderer {
 		m.DuDuSelected = sites
 		m.update()
 	}
-	biliSelect := widgets.NewMultiSelect(constants.AllBiliSites(), m.BiliSelected)
-	biliSelect.OnChange = func(sites []string) {
-		m.BiliSelected = sites
-		m.update()
-	}
-
 	form := container.New(
 		layout.NewFormLayout(),
 		container.NewCenter(widget.NewLabel("PyPyDance")),
@@ -79,8 +67,6 @@ func (m *MultiSelectSites) CreateRenderer() fyne.WidgetRenderer {
 		wannaSelect,
 		container.NewCenter(widget.NewLabel("DuDuFitDance")),
 		duduSelect,
-		container.NewCenter(widget.NewLabel("BiliBili")),
-		biliSelect,
 	)
 
 	return widget.NewSimpleRenderer(container.NewVBox(label, form))
@@ -89,7 +75,6 @@ func (m *MultiSelectSites) CreateRenderer() fyne.WidgetRenderer {
 func (m *MultiSelectSites) update() {
 	allSites := append(m.PyPySelected, m.WannaSelected...)
 	allSites = append(allSites, m.DuDuSelected...)
-	allSites = append(allSites, m.BiliSelected...)
 
 	config.Hijack.UpdateSites(allSites)
 }

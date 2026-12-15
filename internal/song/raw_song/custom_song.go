@@ -29,13 +29,6 @@ func NewCustomSong(url string) CustomSong {
 			UniqueId: fmt.Sprintf("yt_%s", id),
 		}
 	}
-	if id, isBiliBili := utils.CheckBiliURL(url); isBiliBili {
-		return CustomSong{
-			Name:     "BiliBili " + id,
-			Url:      url,
-			UniqueId: fmt.Sprintf("bili_%s", id),
-		}
-	}
 	uniqueIdIncrement++
 	return CustomSong{
 		Name:     "Custom " + url,
@@ -47,9 +40,6 @@ func NewCustomSong(url string) CustomSong {
 func (cs *CustomSong) MatchUrl(url string) bool {
 	if id, isYoutube := utils.CheckYoutubeURL(url); isYoutube {
 		return cs.UniqueId == fmt.Sprintf("yt_%s", id)
-	}
-	if id, isBili := utils.CheckBiliURL(url); isBili {
-		return cs.UniqueId == fmt.Sprintf("bili_%s", id)
 	}
 	return cs.Url == url
 }

@@ -125,13 +125,3 @@ func handleDuDuRequest(w http.ResponseWriter, req *http.Request, wg *sync.WaitGr
 	}
 	return false
 }
-
-func handleBiliRequest(w http.ResponseWriter, req *http.Request, wg *sync.WaitGroup) bool {
-	if !constants.IsBiliSite(req.Host) {
-		return false
-	}
-	if id, ok := utils.CheckBiliRequest(req); ok {
-		return handlePlatformVideoRequest("BiliBili", id, w, req, wg)
-	}
-	return false
-}

@@ -7,7 +7,6 @@ import (
 
 	"github.com/wzhqwq/VRCDancePreloader/internal/cache"
 	"github.com/wzhqwq/VRCDancePreloader/internal/song"
-	"github.com/wzhqwq/VRCDancePreloader/internal/utils"
 )
 
 var asyncDownload = true
@@ -96,9 +95,6 @@ func Request(platform, id string, ctx context.Context) (cache.Entry, error) {
 		}
 		return item.DownloadInstantly(!asyncDownload, ctx)
 
-	case "BiliBili":
-		url = utils.GetStandardBiliURL(id)
-		// TODO youtube
 	default:
 		return nil, errors.New("invalid platform")
 	}

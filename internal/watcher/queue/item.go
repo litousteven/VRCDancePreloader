@@ -2,11 +2,9 @@ package queue
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/wzhqwq/VRCDancePreloader/internal/song"
-	"github.com/wzhqwq/VRCDancePreloader/internal/utils"
 )
 
 type QueueItem interface {
@@ -80,18 +78,6 @@ type WannaQueueItem struct {
 	Random bool
 }
 
-func extractUrlFromTitle(title string) string {
-	matches := regexp.MustCompile(`URL: (.+)`).FindSubmatch([]byte(title))
-	if len(matches) > 0 {
-		url := string(matches[1])
-		if len(url) > 2 && url[:2] == "BV" {
-			// BiliBili
-			return utils.GetStandardBiliURL(url)
-		}
-	}
-	return ""
-}
-
 func (item *WannaQueueItem) ToPreloaded() *song.PreloadedSong {
 	if item.SongID > 0 {
 		s := song.GetWannaSongForList(item.SongID)
@@ -107,24 +93,12 @@ func (item *WannaQueueItem) ToPreloaded() *song.PreloadedSong {
 		}
 		return s
 	}
-	if item.SongID < 0 {
-		url := extractUrlFromTitle(item.Title)
-		if url != "" {
-			return song.GetCustomSongForList(url)
-		}
-	}
 	return song.CreateUnknownSong()
 }
 
 func (item *WannaQueueItem) MatchWithPreloaded(song *song.PreloadedSong) bool {
 	if item.SongID > 0 {
 		return song.MatchWithWannaId(item.SongID)
-	}
-	if item.SongID < 0 {
-		url := extractUrlFromTitle(item.Title)
-		if url != "" {
-			return song.MatchWithCustomUrl(url)
-		}
 	}
 	return song.Unknown
 }
@@ -167,24 +141,12 @@ func (item *DuDuQueueItem) ToPreloaded() *song.PreloadedSong {
 		}
 		return s
 	}
-	if item.SongID < 0 {
-		url := extractUrlFromTitle(item.Title)
-		if url != "" {
-			return song.GetCustomSongForList(url)
-		}
-	}
 	return song.CreateUnknownSong()
 }
 
 func (item *DuDuQueueItem) MatchWithPreloaded(song *song.PreloadedSong) bool {
 	if item.SongID >= 0 {
 		return song.MatchWithDuDuId(item.SongID)
-	}
-	if item.SongID < 0 {
-		url := extractUrlFromTitle(item.Title)
-		if url != "" {
-			return song.MatchWithCustomUrl(url)
-		}
 	}
 	return song.Unknown
 }

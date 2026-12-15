@@ -39,7 +39,7 @@ func (e *UrlBasedEntry) resolveRemoteMedia(ctx context.Context) error {
 	url := info.FinalUrl
 	e.referer = ""
 	if !info.LastModified.IsZero() {
-		// BiliBili provide creation time through API
+		// Some APIs provide the creation time directly.
 		// DuDuFitDance CDN does not response with Last-Modified, but provide "publishTime" in manifest
 		e.remoteModTime = info.LastModified
 	}

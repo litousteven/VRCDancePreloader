@@ -6,11 +6,11 @@
     Therefore, this tool will only work if the proxy settings are configured correctly.
 
 
-    - "Enable HTTPS Hijacking": Custom video URLs entered by players (such as BiliBili videos) are typically under HTTPS.
+    - "Enable HTTPS Hijacking": Some custom video URLs entered by players are under HTTPS.
     By enabling this switch and configuring the certificate in the software directory as a
     "Trusted Root Certification Authority", these videos can be intercepted if the tool supports preloading of such videos.
 
-    - "Sites to be intercepted": If you do not want the tool to intercept certain sites (such as BiliBili and WannaDance),
+    - "Sites to be intercepted": If you do not want the tool to intercept certain sites (such as WannaDance and DuDuFitDance),
     you can click the button corresponding to the site to disable it.
 
 - Key: tip_on_proxy

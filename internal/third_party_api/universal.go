@@ -59,16 +59,6 @@ func GetThumbnailByInternalID(id string) future.Future[string] {
 			return future.Pure(utils.GetYoutubeMQThumbnailURL(ytId))
 		}
 	}
-	if bvId, isBiliBili := utils.CheckIdIsBili(id); isBiliBili {
-		return future.New(func() string {
-			url, err := GetBiliVideoThumbnail(bvId)
-			if err != nil {
-				logger.ErrorLn("Error while getting BiliBili video thumbnail:", err)
-				return ""
-			}
-			return url
-		})
-	}
 	return future.Pure("")
 }
 
@@ -83,14 +73,6 @@ func CompleteTitleByInternalID(id, title string) future.Future[string] {
 		if strings.Contains(title, ytId) && EnableYoutubeApi {
 			return future.New(func() string {
 				return GetYoutubeTitle(ytId)
-			})
-		}
-		return future.Pure(title)
-	}
-	if bvId, isBiliBili := utils.CheckIdIsBili(id); isBiliBili {
-		if strings.Contains(title, bvId) {
-			return future.New(func() string {
-				return GetBiliVideoTitle(bvId)
 			})
 		}
 		return future.Pure(title)
@@ -111,16 +93,6 @@ func GetDurationByInternalID(id string) future.Future[time.Duration] {
 			})
 		}
 		return future.Pure(time.Duration(0))
-	}
-	if bvId, isBiliBili := utils.CheckIdIsBili(id); isBiliBili {
-		return future.New(func() time.Duration {
-			d, err := GetBiliVideoDuration(bvId)
-			if err != nil {
-				logger.ErrorLn("Error while getting BiliBili video duration:", err)
-				return 0
-			}
-			return time.Duration(d) * time.Second
-		})
 	}
 	return future.Pure(time.Duration(0))
 }

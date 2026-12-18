@@ -2,7 +2,10 @@ package requesting
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,11 +20,10 @@ var (
 	directHosts   = map[string]bool{}
 )
 
-// SetDirectHosts configures hosts whose requests must bypass any configured
-// HTTP proxy and connect directly to the real origin. In hosts mode these
-// domains are pointed at 127.0.0.1 by the hosts file; sending them through
-// another local proxy that also honors the system hosts file would loop back
-// into the interception server.
+// SetDirectHosts configures hosts that are redirected to the local hosts-mode
+// interception server. Requests of these hosts must not be resolved through
+// the system hosts file before reaching a configured proxy, otherwise the
+// proxy may loop them back into our local server.
 func SetDirectHosts(hosts []string) {
 	next := make(map[string]bool, len(hosts))
 	for _, host := range hosts {
@@ -42,17 +44,8 @@ func shouldBypassProxy(host string) bool {
 	return directHosts[host]
 }
 
-func createTransport(proxy *url.URL) *http.Transport {
-	return &http.Transport{
-		Proxy: func(req *http.Request) (*url.URL, error) {
-			if shouldBypassProxy(req.URL.Hostname()) {
-				return nil, nil
-			}
-			if proxy != nil {
-				return proxy, nil
-			}
-			return http.ProxyFromEnvironment(req)
-		},
+func newBaseTransport(proxy *url.URL) *http.Transport {
+	tr := &http.Transport{
 		DialContext:           utils.NewBypassDialContext(15*time.Second, 30*time.Second),
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
@@ -61,6 +54,110 @@ func createTransport(proxy *url.URL) *http.Transport {
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: time.Second,
 	}
+	if proxy != nil {
+		tr.Proxy = http.ProxyURL(proxy)
+	} else {
+		tr.Proxy = http.ProxyFromEnvironment
+	}
+	return tr
+}
+
+// directHostTransport routes requests to hosts redirected by the hosts file
+// in a way that avoids the system hosts file while still honoring the
+// configured HTTP proxy.
+//
+// When a proxy is configured, the real IP is resolved without the hosts file
+// and the request is sent to the proxy using that IP. The original Host header
+// and TLS ServerName are preserved. This lets bandwidth-heavy requests such
+// as video downloads use the proxy (for example Clash) without the proxy
+// resolving the domain back to 127.0.0.1 through the system hosts file.
+type directHostTransport struct {
+	proxy *url.URL
+
+	directBypass *http.Transport // direct, never uses proxy
+	directEnv    *http.Transport // direct, honors environment proxy
+	proxied      *http.Transport // explicit proxy
+
+	mu     sync.Mutex
+	byHost map[string]*http.Transport
+}
+
+func createTransport(proxy *url.URL) http.RoundTripper {
+	t := &directHostTransport{
+		proxy:  proxy,
+		byHost: make(map[string]*http.Transport),
+	}
+	t.directBypass = newBaseTransport(nil)
+	t.directBypass.Proxy = nil
+	if proxy != nil {
+		t.proxied = newBaseTransport(proxy)
+	} else {
+		t.directEnv = newBaseTransport(nil)
+	}
+	return t
+}
+
+func (t *directHostTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	host := strings.ToLower(strings.TrimSuffix(req.URL.Hostname(), "."))
+	if shouldBypassProxy(host) {
+		if t.proxy == nil {
+			return t.directBypass.RoundTrip(req)
+		}
+		return t.roundTripManagedHostViaProxy(req, host)
+	}
+	if t.proxy != nil {
+		return t.proxied.RoundTrip(req)
+	}
+	return t.directEnv.RoundTrip(req)
+}
+
+func (t *directHostTransport) transportForManagedHost(host string) *http.Transport {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if tr, ok := t.byHost[host]; ok {
+		return tr
+	}
+	tr := newBaseTransport(t.proxy)
+	tr.TLSClientConfig = &tls.Config{ServerName: host}
+	t.byHost[host] = tr
+	return tr
+}
+
+func (t *directHostTransport) roundTripManagedHostViaProxy(req *http.Request, host string) (*http.Response, error) {
+	ips, err := utils.ResolveRealIPs(req.Context(), host)
+	if err != nil {
+		return nil, err
+	}
+	var lastErr error
+	for _, ip := range ips {
+		clone := req.Clone(req.Context())
+		cloneURL := *req.URL
+		if port := cloneURL.Port(); port != "" {
+			cloneURL.Host = net.JoinHostPort(ip.String(), port)
+		} else if ip.To4() == nil {
+			cloneURL.Host = "[" + ip.String() + "]"
+		} else {
+			cloneURL.Host = ip.String()
+		}
+		clone.URL = &cloneURL
+		if clone.Host == "" {
+			clone.Host = req.URL.Host
+		}
+
+		resp, err := t.transportForManagedHost(host).RoundTrip(clone)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		// Keep the original URL so redirect handling and cache metadata still
+		// see the real domain instead of the rewritten IP.
+		resp.Request = req
+		return resp, nil
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("no usable address for %s", host)
+	}
+	return nil, lastErr
 }
 
 func createProxyClient(proxyURL string) *http.Client {

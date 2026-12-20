@@ -128,11 +128,24 @@ func (t *directHostTransport) roundTripManagedHostViaProxy(req *http.Request, ho
 	if err != nil {
 		return nil, err
 	}
+	// Plain HTTP requests sent through an HTTP proxy expose their Host header
+	// to the proxy. Clash (and similar proxies) may use that Host header for
+	// rule matching or hosts resolution, which would point back to 127.0.0.1.
+	// Upgrade to HTTPS when using the standard HTTP port so the proxy only sees
+	// the IP in CONNECT; the original hostname is still sent as TLS SNI and
+	// Host header to the real server.
+	upgraded := req.URL.Scheme == "http" && (req.URL.Port() == "" || req.URL.Port() == "80")
 	var lastErr error
 	for _, ip := range ips {
 		clone := req.Clone(req.Context())
 		cloneURL := *req.URL
-		if port := cloneURL.Port(); port != "" {
+		if upgraded {
+			cloneURL.Scheme = "https"
+			cloneURL.Host = ip.String()
+			if ip.To4() == nil {
+				cloneURL.Host = "[" + ip.String() + "]"
+			}
+		} else if port := cloneURL.Port(); port != "" {
 			cloneURL.Host = net.JoinHostPort(ip.String(), port)
 		} else if ip.To4() == nil {
 			cloneURL.Host = "[" + ip.String() + "]"
@@ -140,6 +153,15 @@ func (t *directHostTransport) roundTripManagedHostViaProxy(req *http.Request, ho
 			cloneURL.Host = ip.String()
 		}
 		clone.URL = &cloneURL
+		if clone.Host == "" || upgraded {
+			if req.Host != "" {
+				clone.Host = req.Host
+			} else if upgraded {
+				clone.Host = host
+			} else {
+				clone.Host = req.URL.Host
+			}
+		}
 		if clone.Host == "" {
 			clone.Host = req.URL.Host
 		}
@@ -156,6 +178,11 @@ func (t *directHostTransport) roundTripManagedHostViaProxy(req *http.Request, ho
 	}
 	if lastErr == nil {
 		lastErr = fmt.Errorf("no usable address for %s", host)
+	}
+	if upgraded {
+		// Some legacy hosts (for example jd.pypy.moe) do not serve HTTPS.
+		// Keep those working by falling back to a direct plain-HTTP request.
+		return t.directBypass.RoundTrip(req)
 	}
 	return nil, lastErr
 }

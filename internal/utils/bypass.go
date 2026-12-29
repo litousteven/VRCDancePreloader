@@ -2,11 +2,15 @@ package utils
 
 import (
 	"context"
+	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +27,28 @@ var bypassDNSServers = []string{
 	"119.29.29.29",
 	"1.1.1.1",
 	"8.8.8.8",
+}
+
+type dohEndpoint struct {
+	ip         string
+	serverName string
+	path       string
+}
+
+// DoH endpoints are queried first: a local accelerator / DNS filter that
+// rewrites UDP/53 answers (including returning 127.0.0.1 because of our hosts
+// entries) cannot tamper with these HTTPS queries.
+var dohEndpoints = []dohEndpoint{
+	{"223.5.5.5", "223.5.5.5", "/resolve?name=%s&type=A"},
+	{"1.12.12.12", "doh.pub", "/dns-query?name=%s&type=A"},
+	{"1.1.1.1", "cloudflare-dns.com", "/dns-query?name=%s&type=A"},
+	{"8.8.8.8", "dns.google", "/resolve?name=%s&type=A"},
+}
+
+type dnsQueryResult struct {
+	ips []net.IP
+	ttl time.Duration
+	err error
 }
 
 type cachedRealIPs struct {
@@ -50,50 +76,180 @@ func ResolveRealIPs(ctx context.Context, host string) ([]net.IP, error) {
 		realIPCache.Delete(host)
 	}
 
-	type queryResult struct {
-		ips []net.IP
-		ttl time.Duration
-		err error
+	ips, ttl, err := resolveViaDoH(ctx, host)
+	if err != nil {
+		ips, ttl, err = resolveViaUDP(ctx, host)
 	}
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s bypassing hosts: %w", host, err)
+	}
+	if ttl < 30*time.Second {
+		ttl = 30 * time.Second
+	}
+	if ttl > 10*time.Minute {
+		ttl = 10 * time.Minute
+	}
+	realIPCache.Store(host, cachedRealIPs{
+		ips:    ips,
+		expire: time.Now().Add(ttl),
+	})
+	return ips, nil
+}
 
-	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+func isUsableRealIP(ip net.IP) bool {
+	ip4 := ip.To4()
+	if ip4 == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+		return false
+	}
+	// Clash TUN fake-ip range.
+	if ip4[0] == 198 && (ip4[1] == 18 || ip4[1] == 19) {
+		return false
+	}
+	return true
+}
+
+func filterUsableIPs(ips []net.IP) []net.IP {
+	seen := make(map[string]bool, len(ips))
+	var result []net.IP
+	for _, ip := range ips {
+		if !isUsableRealIP(ip) {
+			continue
+		}
+		key := ip.String()
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		result = append(result, ip.To4())
+	}
+	return result
+}
+
+func resolveViaDoH(ctx context.Context, host string) ([]net.IP, time.Duration, error) {
+	queryCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 
-	results := make(chan queryResult, len(bypassDNSServers))
-	for _, server := range bypassDNSServers {
-		go func(server string) {
-			ips, ttl, err := queryA(queryCtx, server, host)
-			results <- queryResult{ips: ips, ttl: ttl, err: err}
-		}(server)
+	results := make(chan dnsQueryResult, len(dohEndpoints))
+	for _, endpoint := range dohEndpoints {
+		go func(endpoint dohEndpoint) {
+			ips, ttl, err := queryDoH(queryCtx, endpoint, host)
+			results <- dnsQueryResult{ips: ips, ttl: ttl, err: err}
+		}(endpoint)
 	}
-
 	var lastErr error
-	for range bypassDNSServers {
+	for range dohEndpoints {
 		result := <-results
 		if result.err == nil && len(result.ips) > 0 {
 			cancel()
-
-			ttl := result.ttl
-			if ttl < 30*time.Second {
-				ttl = 30 * time.Second
-			}
-			if ttl > 10*time.Minute {
-				ttl = 10 * time.Minute
-			}
-			realIPCache.Store(host, cachedRealIPs{
-				ips:    result.ips,
-				expire: time.Now().Add(ttl),
-			})
-			return result.ips, nil
+			return result.ips, result.ttl, nil
 		}
 		if result.err != nil {
 			lastErr = result.err
 		}
 	}
 	if lastErr == nil {
-		lastErr = errors.New("no A records")
+		lastErr = errors.New("no usable A records from DoH")
 	}
-	return nil, fmt.Errorf("resolve %s bypassing hosts: %w", host, lastErr)
+	return nil, 0, lastErr
+}
+
+func queryDoH(ctx context.Context, endpoint dohEndpoint, host string) ([]net.IP, time.Duration, error) {
+	target := "https://" + endpoint.serverName + fmt.Sprintf(endpoint.path, url.QueryEscape(host))
+	dialer := &net.Dialer{Timeout: 4 * time.Second}
+	transport := &http.Transport{
+		Proxy: nil,
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, net.JoinHostPort(endpoint.ip, "443"))
+		},
+		TLSClientConfig:   &tls.Config{ServerName: endpoint.serverName},
+		ForceAttemptHTTP2: true,
+		DisableKeepAlives: true,
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("Accept", "application/dns-json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, 0, fmt.Errorf("DoH HTTP %d", resp.StatusCode)
+	}
+	var payload struct {
+		Status int `json:"Status"`
+		Answer []struct {
+			Type int    `json:"type"`
+			TTL  int    `json:"TTL"`
+			Data string `json:"data"`
+		} `json:"Answer"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&payload); err != nil {
+		return nil, 0, err
+	}
+	if payload.Status != 0 {
+		return nil, 0, fmt.Errorf("DoH status %d", payload.Status)
+	}
+	var ips []net.IP
+	var minTTL time.Duration
+	for _, answer := range payload.Answer {
+		if answer.Type != 1 {
+			continue
+		}
+		ip := net.ParseIP(answer.Data)
+		if ip == nil || !isUsableRealIP(ip) {
+			continue
+		}
+		ips = append(ips, ip.To4())
+		ttl := time.Duration(answer.TTL) * time.Second
+		if minTTL == 0 || ttl < minTTL {
+			minTTL = ttl
+		}
+	}
+	ips = filterUsableIPs(ips)
+	if len(ips) == 0 {
+		return nil, 0, errors.New("no usable A records from DoH")
+	}
+	return ips, minTTL, nil
+}
+
+func resolveViaUDP(ctx context.Context, host string) ([]net.IP, time.Duration, error) {
+	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	results := make(chan dnsQueryResult, len(bypassDNSServers))
+	for _, server := range bypassDNSServers {
+		go func(server string) {
+			ips, ttl, err := queryA(queryCtx, server, host)
+			results <- dnsQueryResult{ips: ips, ttl: ttl, err: err}
+		}(server)
+	}
+
+	var lastErr error
+	for range bypassDNSServers {
+		result := <-results
+		if result.err == nil {
+			valid := filterUsableIPs(result.ips)
+			if len(valid) > 0 {
+				cancel()
+				return valid, result.ttl, nil
+			}
+			lastErr = errors.New("DNS returned no usable address")
+			continue
+		}
+		lastErr = result.err
+	}
+	if lastErr == nil {
+		lastErr = errors.New("no usable A records")
+	}
+	return nil, 0, lastErr
 }
 
 func queryA(ctx context.Context, server, host string) ([]net.IP, time.Duration, error) {
